@@ -1,0 +1,11 @@
+services:
+  mushroom-script:
+    build: .
+    environment:
+      APP_ENV: development
+      ESP32_BASE_URL: ${ESP32_BASE_URL:-http://mks_grbl.local}
+      SCAN_CAPTURE_MODE: ${SCAN_CAPTURE_MODE:-grpc}
+      CAPTURE_GRPC_TARGET: ${CAPTURE_GRPC_TARGET:-host.docker.internal:50051}
+      MINIO_BUCKET: ${MINIO_BUCKET:-mushroom-images}
+    ports:
+      - "8001:8001"

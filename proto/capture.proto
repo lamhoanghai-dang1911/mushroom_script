@@ -1,0 +1,37 @@
+syntax = "proto3";
+
+package mushroom.capture.v1;
+
+// Independent Capture Service (hosted in mushroom_AI): grabs frame from camera and uploads to MinIO.
+service CaptureService {
+  rpc CaptureAndUpload(CaptureRequest) returns (CaptureResponse);
+  rpc HealthCheck(HealthCheckRequest) returns (HealthCheckResponse);
+}
+
+message CaptureRequest {
+  string scan_id = 1;
+  int32 step_index = 2;
+  int32 row = 3;
+  int32 col = 4;
+  // Optional overrides; if empty, CaptureService uses its configured MinIO bucket & key convention.
+  string bucket = 5;
+  string object_key = 6;
+}
+
+message CaptureResponse {
+  bool success = 1;
+  string bucket = 2;
+  string object_key = 3;
+  int64 size_bytes = 4;
+  string etag = 5;
+  string error_message = 6;
+}
+
+message HealthCheckRequest {}
+
+message HealthCheckResponse {
+  bool healthy = 1;
+  bool camera_ready = 2;
+  bool minio_ready = 3;
+  string message = 4;
+}
