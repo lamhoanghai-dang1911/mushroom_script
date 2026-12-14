@@ -9,7 +9,7 @@ from dataclasses import dataclass
 
 import grpc
 
-from app.generated import capture_pb2, capture_pb2_grpc
+from app.grpc.generated import capture_pb2, capture_pb2_grpc
 from app.hardware.camera import CameraCapture, CameraError
 from app.repositories.scan_repository import ScanRepository
 
@@ -25,6 +25,9 @@ class CaptureOutcome:
     etag: str | None = None
     image_path: str | None = None
     error: str | None = None
+    mushroom_detected: bool | None = None
+    detection_count: int | None = None
+    timed_out: bool = False
 
 
 @dataclass(frozen=True)
@@ -139,6 +142,9 @@ class GrpcCaptureClient(CaptureClient):
             size_bytes=response.size_bytes,
             etag=response.etag or None,
             image_path=f"s3://{final_bucket}/{final_key}",
+            mushroom_detected=response.mushroom_detected,
+            detection_count=response.detection_count,
+            timed_out=response.timed_out,
         )
 
     def health_check(self) -> CaptureHealth:
@@ -204,6 +210,9 @@ class MockGrpcCaptureClient(CaptureClient):
             size_bytes=len(jpeg_bytes),
             etag=etag,
             image_path=f"s3://{bucket}/{object_key}",
+            mushroom_detected=True,
+            detection_count=1,
+            timed_out=False,
         )
 
     def health_check(self) -> CaptureHealth:

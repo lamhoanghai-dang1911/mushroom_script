@@ -25,6 +25,9 @@ message CaptureResponse {
   int64 size_bytes = 4;
   string etag = 5;
   string error_message = 6;
+  bool mushroom_detected = 7;
+  int32 detection_count = 8;
+  bool timed_out = 9;
 }
 
 message HealthCheckRequest {}

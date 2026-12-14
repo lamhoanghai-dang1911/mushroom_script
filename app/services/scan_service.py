@@ -17,7 +17,7 @@ from uuid import uuid4
 from app.core.config import Settings
 from app.core.exceptions import AppError
 from app.hardware.camera import CameraCapture, CameraError, MockCameraCapture, OpenCVCameraCapture
-from app.hardware.capture_client import (
+from app.grpc.client.capture_client import (
     CaptureClient,
     CaptureOutcome,
     GrpcCaptureClient,
@@ -52,7 +52,13 @@ logger = logging.getLogger(__name__)
 
 @dataclass(frozen=True)
 class PlannedWaypoint:
-    """Single stop in the serpentine XY scan path (c1 = rightmost at Home, X- goes left, Y+ up)."""
+    """Single stop in the serpentine XY scan path.
+
+    Coordinate convention:
+    - row: 1 = highest (top) row, increasing downward to `rows` (lowest scanned row).
+    - col: 1 = rightmost at Home, increasing right-to-left (X-) to `cols`.
+    - Motion: starts at Home, moves up (Y+) to scan from lowest row (`rows`) up to top row (`1`).
+    """
 
     step_index: int
     row: int
@@ -69,6 +75,7 @@ class ResolvedScanConfig:
     cols: int
     step_x_cm: float
     step_y_cm: float
+    start_y_cm: float
     settle_seconds: float
     use_esp32_speed: bool
     feed_rate_mm_min: int
@@ -96,25 +103,30 @@ def build_scan_plan(
     cols: int,
     step_x_cm: float,
     step_y_cm: float,
+    start_y_cm: float = 0.0,
 ) -> list[PlannedWaypoint]:
-    """Generate serpentine XY waypoints starting at Home (r1, c1):
-    - Odd rows (1, 3, ...): move left (X-) from c1 to cN.
-    - Even rows (2, 4, ...): move right (X+) from cN to c1.
-    - Row transitions: move up (Y+) by step_y_cm.
+    """Generate serpentine XY waypoints starting at Home and moving bottom-to-top (Y+):
+    - Row numbering: top-down (`row=1` is the highest row, `row=rows` is the lowest scanned row).
+    - Column numbering: right-to-left (`col=1` is rightmost at Home, `col=cols` is leftmost).
+    - Optional initial lift (Y+) by `start_y_cm` before the first scanned row (`row=rows`).
+    - Pass 0, 2, ... (starting at c1): move left (X-) from c1 to cN.
+    - Pass 1, 3, ... (starting at cN): move right (X+) from cN to c1.
+    - Row transitions: move up (Y+) by `step_y_cm`.
     """
     waypoints: list[PlannedWaypoint] = []
     current_x = 0.0
     current_y = 0.0
     step_index = 0
 
-    for row in range(1, rows + 1):
-        going_left = row % 2 == 1
+    for pass_idx in range(rows):
+        row = rows - pass_idx
+        going_left = pass_idx % 2 == 0
         col_sequence = range(1, cols + 1) if going_left else range(cols, 0, -1)
 
         for idx_in_row, col in enumerate(col_sequence):
             step_index += 1
-            if row == 1 and idx_in_row == 0:
-                dx_cm, dy_cm = 0.0, 0.0
+            if pass_idx == 0 and idx_in_row == 0:
+                dx_cm, dy_cm = 0.0, start_y_cm
             elif idx_in_row == 0:
                 dx_cm, dy_cm = 0.0, step_y_cm
             else:
@@ -214,6 +226,9 @@ class ScanService:
             step_y_cm=(
                 req.step_y_cm if req.step_y_cm is not None else self.settings.scan_step_y_cm
             ),
+            start_y_cm=(
+                req.start_y_cm if req.start_y_cm is not None else self.settings.scan_start_y_cm
+            ),
             settle_seconds=(
                 req.settle_seconds
                 if req.settle_seconds is not None
@@ -279,6 +294,7 @@ class ScanService:
                 cols=cfg.cols,
                 step_x_cm=cfg.step_x_cm,
                 step_y_cm=cfg.step_y_cm,
+                start_y_cm=cfg.start_y_cm,
                 settle_seconds=cfg.settle_seconds,
                 feed_rate_mm_min=cfg.feed_rate_mm_min,
                 output_dir=cfg.output_dir,
@@ -371,6 +387,7 @@ class ScanService:
             cols=self.settings.scan_cols,
             step_x_cm=self.settings.scan_step_x_cm,
             step_y_cm=self.settings.scan_step_y_cm,
+            start_y_cm=self.settings.scan_start_y_cm,
             settle_seconds=self.settings.scan_settle_seconds,
             use_esp32_speed=self.settings.scan_use_esp32_speed,
             feed_rate_mm_min=self.settings.scan_feed_rate_mm_min,
@@ -436,6 +453,7 @@ class ScanService:
             cols=self.settings.scan_cols,
             step_x_cm=self.settings.scan_step_x_cm,
             step_y_cm=self.settings.scan_step_y_cm,
+            start_y_cm=self.settings.scan_start_y_cm,
             settle_seconds=self.settings.scan_settle_seconds,
             use_esp32_speed=self.settings.scan_use_esp32_speed,
             feed_rate_mm_min=self.settings.scan_feed_rate_mm_min,
@@ -473,7 +491,7 @@ class ScanService:
             return
         pull_off = grbl.homing_pull_off_mm or 0.0
         total_x_mm = (cfg.cols - 1) * cfg.step_x_cm * 10.0
-        total_y_mm = (cfg.rows - 1) * cfg.step_y_cm * 10.0
+        total_y_mm = (cfg.start_y_cm + (cfg.rows - 1) * cfg.step_y_cm) * 10.0
 
         if grbl.x_max_travel_mm is not None and total_x_mm + pull_off > grbl.x_max_travel_mm:
             raise GantryError(
@@ -778,6 +796,7 @@ class ScanService:
                 cols=cfg.cols,
                 step_x_cm=cfg.step_x_cm,
                 step_y_cm=cfg.step_y_cm,
+                start_y_cm=cfg.start_y_cm,
             )
 
             current_x_mm = 0.0
@@ -925,6 +944,9 @@ class ScanService:
                         size_bytes=outcome.size_bytes,
                         etag=outcome.etag,
                         image_path=outcome.image_path,
+                        mushroom_detected=outcome.mushroom_detected,
+                        detection_count=outcome.detection_count,
+                        timed_out=outcome.timed_out,
                         error=outcome.error,
                     )
                     pending_saves.append(
@@ -937,7 +959,8 @@ class ScanService:
                     )
                     logger.info(
                         "Step %02d/%d (r%d, c%d): move_wait=%.2fs | settle=%.2fs | "
-                        "grpc_capture=%.1fms | ok=%s | attempts=%d | key=%s",
+                        "grpc_capture=%.1fms | ok=%s | detected=%s (n=%s, timeout=%s) | "
+                        "attempts=%d | key=%s",
                         wp.step_index,
                         session.total_steps,
                         wp.row,
@@ -946,6 +969,9 @@ class ScanService:
                         settle_s,
                         cap_ms,
                         outcome.success,
+                        outcome.mushroom_detected,
+                        outcome.detection_count,
+                        outcome.timed_out,
                         attempts,
                         outcome.object_key or "-",
                     )

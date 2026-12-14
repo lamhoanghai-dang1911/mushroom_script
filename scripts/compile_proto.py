@@ -1,4 +1,4 @@
-"""Compile proto/capture.proto into app/generated/ Python gRPC stubs."""
+"""Compile proto/capture.proto into app/grpc/generated/ Python gRPC stubs."""
 
 from __future__ import annotations
 
@@ -10,7 +10,7 @@ from grpc_tools import protoc
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 PROTO_DIR = PROJECT_ROOT / "proto"
-OUT_DIR = PROJECT_ROOT / "app" / "generated"
+OUT_DIR = PROJECT_ROOT / "app" / "grpc" / "generated"
 
 
 def main() -> None:

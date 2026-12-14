@@ -31,6 +31,7 @@ class Settings(BaseSettings):
     scan_cols: int = Field(default=5, ge=1, le=30)
     scan_step_x_cm: float = Field(default=16.5, gt=0.1, le=200.0)
     scan_step_y_cm: float = Field(default=17.0, gt=0.1, le=200.0)
+    scan_start_y_cm: float = Field(default=0.0, ge=0.0, le=200.0)
     scan_settle_seconds: float = Field(default=1.0, ge=0.0, le=30.0)
     scan_use_esp32_speed: bool = True
     scan_feed_rate_mm_min: int = Field(default=3000, ge=100, le=300000)

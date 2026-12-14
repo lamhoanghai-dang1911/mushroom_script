@@ -15,15 +15,15 @@ mushroom_script/
 │   ├── repositories/           # ScanRepository (session state + manifest.json + optional local fallback)
 │   ├── services/               # ScanService (serpentine 3x5, $H, G53 $27, retry, continue/stop)
 │   ├── routers/                # HTTP Controllers: /api/v1/health, /api/v1/scans/*
-│   ├── hardware/               # Esp32WebGantryClient (HTTP + ws:81), GrpcCaptureClient, Camera fallback
-│   ├── generated/              # Python gRPC stubs compiled from proto/capture.proto
+│   ├── hardware/               # Esp32WebGantryClient (HTTP + ws:81), Camera fallback
+│   ├── grpc/                   # gRPC package: generated/ (stubs), client/ (CaptureService), server/ (future)
 │   └── utils/                  # Pagination helper
 ├── proto/capture.proto         # gRPC contract với CaptureService
 ├── scripts/
 │   ├── setup.ps1               # Tạo .venv + cài requirements + tạo .env
 │   ├── run.ps1                 # Khởi chạy FastAPI ở port 8001
 │   ├── run_scan.py             # CLI chạy kịch bản quét trực tiếp
-│   └── compile_proto.py        # Biên dịch proto/capture.proto -> app/generated/
+│   └── compile_proto.py        # Biên dịch proto/capture.proto -> app/grpc/generated/
 └── tests/                      # pytest unit + controller + gRPC mock tests
 ```
 

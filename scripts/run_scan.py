@@ -47,6 +47,12 @@ def parse_args() -> argparse.Namespace:
         help="Vertical step in cm between rows (default: 17.0)",
     )
     parser.add_argument(
+        "--start-y",
+        type=float,
+        default=None,
+        help="Initial vertical offset in cm from Home before Row 1 (default: 0.0)",
+    )
+    parser.add_argument(
         "--settle",
         type=float,
         default=None,
@@ -125,6 +131,7 @@ def main() -> None:
         cols=args.cols,
         step_x_cm=args.step_x,
         step_y_cm=args.step_y,
+        start_y_cm=args.start_y,
         settle_seconds=args.settle,
         feed_rate_mm_min=args.feed_rate,
         feed_x_mm_min=args.feed_x,
@@ -154,7 +161,10 @@ def main() -> None:
         f"(retries={session.capture_max_retries}, on_error={session.on_capture_error})"
     )
     print(f"Grid:         {session.rows} rows x {session.cols} cols ({session.total_steps} steps)")
-    print(f"Step size:    X={session.step_x_cm} cm, Y={session.step_y_cm} cm")
+    print(
+        f"Step size:    X={session.step_x_cm} cm, Y={session.step_y_cm} cm "
+        f"(start_y={session.start_y_cm} cm)"
+    )
     print(f"Settle time:  {session.settle_seconds} s")
     print(f"Output dir:   {session.output_dir}")
     print(f"Captured:     {captured_count}/{session.total_steps} (failed: {failed_count})")

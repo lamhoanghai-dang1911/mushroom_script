@@ -17,6 +17,7 @@ class ScanStartRequest(BaseModel):
     cols: int | None = Field(default=None, ge=1, le=30)
     step_x_cm: float | None = Field(default=None, gt=0.1, le=200.0)
     step_y_cm: float | None = Field(default=None, gt=0.1, le=200.0)
+    start_y_cm: float | None = Field(default=None, ge=0.0, le=200.0)
     settle_seconds: float | None = Field(default=None, ge=0.0, le=30.0)
     use_esp32_speed: bool | None = None
     feed_rate_mm_min: int | None = Field(default=None, ge=100, le=300000)
@@ -46,6 +47,9 @@ class ScanStepRead(BaseModel):
     size_bytes: int | None = None
     etag: str | None = None
     image_path: str | None = None
+    mushroom_detected: bool | None = None
+    detection_count: int | None = None
+    timed_out: bool = False
     captured_at: datetime
     error: str | None = None
 
@@ -63,6 +67,7 @@ class ScanJobRead(BaseModel):
     cols: int
     step_x_cm: float
     step_y_cm: float
+    start_y_cm: float = 0.0
     settle_seconds: float
     feed_rate_mm_min: int
     output_dir: str

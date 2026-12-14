@@ -38,6 +38,9 @@ class ScanStep:
     size_bytes: int | None = None
     etag: str | None = None
     image_path: str | None = None
+    mushroom_detected: bool | None = None
+    detection_count: int | None = None
+    timed_out: bool = False
     captured_at: datetime = field(default_factory=utc_now)
     error: str | None = None
 
@@ -55,6 +58,9 @@ class ScanStep:
             "size_bytes": self.size_bytes,
             "etag": self.etag,
             "image_path": self.image_path,
+            "mushroom_detected": self.mushroom_detected,
+            "detection_count": self.detection_count,
+            "timed_out": self.timed_out,
             "captured_at": self.captured_at.isoformat(),
             "error": self.error,
         }
@@ -73,6 +79,7 @@ class ScanSession:
     feed_rate_mm_min: int
     output_dir: str
     total_steps: int
+    start_y_cm: float = 0.0
     capture_mode: str = "grpc"
     capture_max_retries: int = 2
     on_capture_error: str = "continue"
@@ -95,6 +102,7 @@ class ScanSession:
             "cols": self.cols,
             "step_x_cm": self.step_x_cm,
             "step_y_cm": self.step_y_cm,
+            "start_y_cm": self.start_y_cm,
             "settle_seconds": self.settle_seconds,
             "feed_rate_mm_min": self.feed_rate_mm_min,
             "output_dir": self.output_dir,

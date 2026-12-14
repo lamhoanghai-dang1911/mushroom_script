@@ -1,7 +1,7 @@
 """Hardware adapters for ESP32-WEB gantry, local camera fallback, and gRPC capture client."""
 
 from app.hardware.camera import CameraCapture, CameraError, MockCameraCapture, OpenCVCameraCapture
-from app.hardware.capture_client import (
+from app.grpc.client.capture_client import (
     CaptureClient,
     CaptureHealth,
     CaptureOutcome,

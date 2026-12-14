@@ -17,9 +17,9 @@ from PIL import Image
 
 from app.core.config import Settings
 from app.dependencies import get_scan_service
-from app.generated import capture_pb2, capture_pb2_grpc
+from app.grpc.client.capture_client import GrpcCaptureClient
+from app.grpc.generated import capture_pb2, capture_pb2_grpc
 from app.hardware.camera import MockCameraCapture
-from app.hardware.capture_client import GrpcCaptureClient
 from app.hardware.gantry import (
     DryRunGantryClient,
     Esp32WebGantryClient,
@@ -97,9 +97,10 @@ def test_build_scan_plan_3x5_serpentine_coordinates() -> None:
     plan = build_scan_plan(rows=3, cols=5, step_x_cm=17.0, step_y_cm=17.0)
     assert len(plan) == 15
 
-    row1 = plan[0:5]
-    assert [(w.row, w.col) for w in row1] == [(1, 1), (1, 2), (1, 3), (1, 4), (1, 5)]
-    assert [(w.move_dx_cm, w.move_dy_cm) for w in row1] == [
+    # Bottom row is row=3 (rows numbered top-down: 1=highest, 3=lowest), cols right-to-left (1..5)
+    bottom_row = plan[0:5]
+    assert [(w.row, w.col) for w in bottom_row] == [(3, 1), (3, 2), (3, 3), (3, 4), (3, 5)]
+    assert [(w.move_dx_cm, w.move_dy_cm) for w in bottom_row] == [
         (0.0, 0.0),
         (-17.0, 0.0),
         (-17.0, 0.0),
@@ -107,9 +108,9 @@ def test_build_scan_plan_3x5_serpentine_coordinates() -> None:
         (-17.0, 0.0),
     ]
 
-    row2 = plan[5:10]
-    assert [(w.row, w.col) for w in row2] == [(2, 5), (2, 4), (2, 3), (2, 2), (2, 1)]
-    assert [(w.move_dx_cm, w.move_dy_cm) for w in row2] == [
+    middle_row = plan[5:10]
+    assert [(w.row, w.col) for w in middle_row] == [(2, 5), (2, 4), (2, 3), (2, 2), (2, 1)]
+    assert [(w.move_dx_cm, w.move_dy_cm) for w in middle_row] == [
         (0.0, 17.0),
         (17.0, 0.0),
         (17.0, 0.0),
@@ -117,15 +118,95 @@ def test_build_scan_plan_3x5_serpentine_coordinates() -> None:
         (17.0, 0.0),
     ]
 
-    row3 = plan[10:15]
-    assert [(w.row, w.col) for w in row3] == [(3, 1), (3, 2), (3, 3), (3, 4), (3, 5)]
-    assert [(w.move_dx_cm, w.move_dy_cm) for w in row3] == [
+    top_row = plan[10:15]
+    assert [(w.row, w.col) for w in top_row] == [(1, 1), (1, 2), (1, 3), (1, 4), (1, 5)]
+    assert [(w.move_dx_cm, w.move_dy_cm) for w in top_row] == [
         (0.0, 17.0),
         (-17.0, 0.0),
         (-17.0, 0.0),
         (-17.0, 0.0),
         (-17.0, 0.0),
     ]
+
+
+def test_build_scan_plan_2x5_with_start_y_offset() -> None:
+    plan = build_scan_plan(
+        rows=2,
+        cols=5,
+        step_x_cm=16.5,
+        step_y_cm=19.5,
+        start_y_cm=19.5,
+    )
+    assert len(plan) == 10
+
+    # First scanned row (lower of top 2) is row=2; cols right-to-left (1..5)
+    first_pass = plan[0:5]
+    assert [(w.row, w.col) for w in first_pass] == [(2, 1), (2, 2), (2, 3), (2, 4), (2, 5)]
+    assert [(w.move_dx_cm, w.move_dy_cm) for w in first_pass] == [
+        (0.0, 19.5),
+        (-16.5, 0.0),
+        (-16.5, 0.0),
+        (-16.5, 0.0),
+        (-16.5, 0.0),
+    ]
+    assert [w.y_cm for w in first_pass] == [19.5] * 5
+
+    # Second scanned row (highest/top row) is row=1; serpentine left-to-right (5..1)
+    second_pass = plan[5:10]
+    assert [(w.row, w.col) for w in second_pass] == [(1, 5), (1, 4), (1, 3), (1, 2), (1, 1)]
+    assert [(w.move_dx_cm, w.move_dy_cm) for w in second_pass] == [
+        (0.0, 19.5),
+        (16.5, 0.0),
+        (16.5, 0.0),
+        (16.5, 0.0),
+        (16.5, 0.0),
+    ]
+    assert [w.y_cm for w in second_pass] == [39.0] * 5
+
+
+def test_scan_service_executes_top_two_rows_with_start_y_and_checks_y_travel(
+    tmp_path: Path,
+) -> None:
+    settings = Settings(
+        _env_file=None,
+        scan_save_dir=str(tmp_path),
+        esp32_dry_run=True,
+        scan_capture_mode="local",
+        scan_rows=2,
+        scan_cols=5,
+        scan_step_x_cm=16.5,
+        scan_step_y_cm=19.5,
+        scan_start_y_cm=19.5,
+    )
+    service = ScanService(repository=ScanRepository(), settings=settings)
+
+    session = service.run_scan_sync(ScanStartRequest(settle_seconds=0.0))
+
+    assert session.status == ScanStatus.COMPLETED
+    assert session.total_steps == 10
+    assert session.start_y_cm == 19.5
+    assert session.commands_sent == [
+        "$H",
+        "$J=G91 G21 Y195.000 F1800",
+        "$J=G91 G21 X-165.000 F35000",
+        "$J=G91 G21 X-165.000 F35000",
+        "$J=G91 G21 X-165.000 F35000",
+        "$J=G91 G21 X-165.000 F35000",
+        "$J=G91 G21 Y195.000 F1800",
+        "$J=G91 G21 X165.000 F35000",
+        "$J=G91 G21 X165.000 F35000",
+        "$J=G91 G21 X165.000 F35000",
+        "$J=G91 G21 X165.000 F35000",
+        "$J=G53 G90 G21 X-7.000 Y7.000 F1800",
+    ]
+
+    # Exceeding $131 (550mm) when start_y_cm is included should be blocked before moving
+    over_limit = service.run_scan_sync(
+        ScanStartRequest(rows=2, cols=5, step_y_cm=19.5, start_y_cm=36.0, settle_seconds=0.0)
+    )
+    assert over_limit.status == ScanStatus.FAILED
+    assert over_limit.error is not None and "$131" in over_limit.error
+    assert over_limit.commands_sent == []
 
 
 def test_scan_service_executes_full_3x5_local_mode_and_pull_off_return(tmp_path: Path) -> None:
